@@ -417,13 +417,16 @@ def _send_message_with_retry(page, chat_input, lines, username, target_name, max
     """
     输入并发送消息，发送后校验输入框是否被清空（抖音发送成功会清空输入框），
     未清空则自动重试。返回是否发送成功。
+    [适配] 新版 IM(2026-12) 是 Slate.js 富文本，Enter 未必触发发送：
+    Enter 后若输入框仍有内容，先多等一会儿排除"已发出但清空有延迟"，
+    仍非空才点击发送按钮兜底（仅在确认未发出时点击，避免重复发送）。
     尽力而为：无法读取输入框状态时乐观视为成功，不阻塞主流程。
     """
     def _type_message():
         # 先清空输入框可能存在的残留内容
         try:
             chat_input.click()
-            page.keyboard.press("Meta+A")
+            page.keyboard.press("ControlOrMeta+A")
             page.keyboard.press("Backspace")
         except Exception:
             pass
@@ -441,6 +444,18 @@ def _send_message_with_retry(page, chat_input, lines, username, target_name, max
             # 无法读取输入框状态时，乐观认为发送成功（不阻塞主流程）
             return True
 
+    def _click_send_button():
+        """新版 IM 发送按钮兜底（svg.e2e-send-msg-btn）。返回是否点击成功。"""
+        for sel in ('#sub-app .e2e-send-msg-btn', '#sub-app [class*="publishBtn"]'):
+            try:
+                btn = page.locator(sel).first
+                if btn.count() > 0 and btn.is_visible():
+                    btn.click(timeout=3000)
+                    return True
+            except Exception:
+                continue
+        return False
+
     for attempt in range(max_retries + 1):
         try:
             _type_message()
@@ -449,6 +464,17 @@ def _send_message_with_retry(page, chat_input, lines, username, target_name, max
             time.sleep(1.5)
             if _is_input_empty():
                 return True
+            # Enter 未生效：再等一会儿，排除"已发出但清空有延迟"导致的误判
+            time.sleep(0.8)
+            if _is_input_empty():
+                return True
+            logger.warning(
+                f"账号 {username} 给好友 {target_name} Enter 未发出，尝试点击发送按钮…"
+            )
+            if _click_send_button():
+                time.sleep(1.5)
+                if _is_input_empty():
+                    return True
             logger.warning(
                 f"账号 {username} 给好友 {target_name} 第 {attempt + 1} 次发送后输入框未清空，疑似未发出，重试中…"
             )
@@ -509,17 +535,47 @@ def retry_operation(name, operation, retries=3, delay=2, *args, **kwargs):
                 raise
 
 
+def _pick(page, candidates, probe_timeout=4000):
+    """
+    选择器新旧版本降级：逐个短超时试探，返回第一个命中的选择器。
+    全部未命中时返回第一个候选，交给后续 wait_for_selector 按默认超时等待。
+
+    背景：2026-12 抖音创作者中心把 IM 界面从 semi-* 组件换成 im-saas-* 自研组件，
+    旧选择器全部失效（app.log 中 #sub-app 超时 142 次），故按当前版本优先排列候选。
+    """
+    for sel in candidates:
+        try:
+            page.wait_for_selector(sel, timeout=probe_timeout, state="attached")
+            return sel
+        except Exception:
+            continue
+    return candidates[0]
+
+
 def scroll_and_select_user(page, username, targets, userIDDict):
     """尝试滚动并查找用户名"""
-    # 定义目标元素和滚动容器的选择器
-    friends_tab_selector = 'xpath=//*[@id="sub-app"]/div/div/div[1]/div[2]'
-    target_selector = 'xpath=//*[@id="sub-app"]/div/div[1]/div[2]/div[2]//div[contains(@class, "semi-list-item-body semi-list-item-body-flex-start")]'
-    scrollable_friends_selector = 'xpath=//*[@id="sub-app"]/div/div[1]/div[2]/div[2]/div/div/div[3]/div/div/div/ul/div'
-    
+    # 定义目标元素和滚动容器的选择器（新版 im-saas-* 优先，旧版 semi-* 兜底）
+    friends_tab_selector = _pick(page, [
+        '#sub-app [class*=conversationFilterTagBartagItem]',                     # 新版：全部/粉丝/互关
+        'xpath=//*[@id="sub-app"]/div/div/div[1]/div[2]',                        # 旧版好友 tab
+    ])
+    target_selector = _pick(page, [
+        '#sub-app [data-e2e="conversation-item"]',                               # 新版会话项
+        'xpath=//div[contains(@class, "semi-list-item-body semi-list-item-body-flex-start")]',  # 旧版
+    ])
+    scrollable_friends_selector = _pick(page, [
+        '#sub-app .conversationConversationListwrapper',                         # 新版滚动容器
+        'xpath=//*[@id="sub-app"]/div/div[1]/div[2]/div[2]/div/div/div[3]/div/div/div/ul/div',  # 旧版
+    ])
+
     # [修复] 使用模糊匹配 no-more-tip- 前缀，不再依赖精确哈希后缀
     # 同时增加文本匹配作为兜底
     no_more_selector = 'xpath=//div[contains(@class, "no-more-tip-")]'
     loading_selector = 'xpath=//div[contains(@class, "semi-spin")]'
+
+    # 昵称元素：新版是 div.conversationConversationItemtitle（精确类名，不会误命中 titleWrapper），
+    # 旧版是 span.item-header-name-*
+    nickname_selector = '.conversationConversationItemtitle, span[class*=item-header-name-]'
 
     logger.debug(f"账号 {username} 开始查找目标好友列表")
     logger.debug(f"账号 {username} 目标好友列表: {targets}")
@@ -527,14 +583,17 @@ def scroll_and_select_user(page, username, targets, userIDDict):
     logger.debug(f"账号 {username} 点击进入好友标签页")
     # 点击好友标签页
     page.wait_for_selector(friends_tab_selector)
-    page.locator(friends_tab_selector).click()
+    page.locator(friends_tab_selector).first.click()
 
     logger.debug(f"账号 {username} 进入好友列表页面")
 
-    # 确保第一个好友元素加载完成
-    first_friend_selector = 'xpath=//*[@id="sub-app"]/div/div/div[2]/div[2]/div/div/div[1]/div/div/div/ul/div/div/div[1]/li/div'
+    # 确保第一个好友元素加载完成（新版直接是会话项，旧版是 li 结构）
+    first_friend_selector = _pick(page, [
+        '#sub-app [data-e2e="conversation-item"]',                                # 新版
+        'xpath=//*[@id="sub-app"]/div/div/div[2]/div[2]/div/div/div[1]/div/div/div/ul/div/div/div[1]/li/div',  # 旧版
+    ])
     page.wait_for_selector(first_friend_selector)
-    page.locator(first_friend_selector).click()  # 点击第一个好友，确保列表激活
+    page.locator(first_friend_selector).first.click()  # 点击第一个好友，确保列表激活
 
     logger.debug(f"账号 {username} 已激活好友列表，开始滚动查找目标好友")
 
@@ -557,11 +616,11 @@ def scroll_and_select_user(page, username, targets, userIDDict):
 
         for element in target_elements:
             try:
-                # 查找子元素 span，模糊匹配 class
-                span = element.locator(
-                    """xpath=.//span[contains(@class, "item-header-name-")]"""
-                )
-                targetName = span.inner_text()
+                # 查找昵称：新版 IM 是 div.conversationConversationItemtitle，旧版是 span.item-header-name-*
+                span = element.locator(nickname_selector).first
+                targetName = span.inner_text(timeout=3000) if span.count() > 0 else ""
+                if not targetName:
+                    continue
 
                 if targetName in found_targets:
                     continue  # 已处理过，跳过
@@ -633,7 +692,7 @@ def scroll_and_select_user(page, username, targets, userIDDict):
             # 4. 滚动容器
             scrollable_element = page.locator(
                 scrollable_friends_selector
-            ).element_handle()
+            ).first.element_handle()
             
             if scrollable_element:
                 # [修复] 记录滚动前的 scrollTop，用于检测是否真的滚动了
@@ -716,11 +775,26 @@ def do_user_task(browser, username, cookies, targets):
                 logger.warning(f"账号 {username} 已达今日发送上限，任务提前结束")
                 break
 
-            # 等待聊天输入框元素加载完成，使用更稳定的属性选择器
+            # 等待聊天输入框元素加载完成
+            # 新版 IM(2026-12) 是 Slate.js 富文本 contenteditable，旧版是 chat-input- div
             t_friend_start = time.time()
-            chat_input_selector = "xpath=//div[contains(@class, 'chat-input-')]"
-            page.wait_for_selector(chat_input_selector, timeout=config["browserTimeout"])
-            chat_input = page.locator(chat_input_selector)
+            chat_input_selector = _pick(page, [
+                '#sub-app [contenteditable="true"][data-placeholder="发送消息"]',  # 新版
+                "xpath=//div[contains(@class, 'chat-input-')]",                    # 旧版
+            ])
+            try:
+                page.wait_for_selector(chat_input_selector, timeout=config["browserTimeout"])
+            except Exception as e:
+                # [修复] 单个好友输入框超时只跳过该好友，不再中断整个账号
+                # （原实现无捕获，TimeoutError 会跳出好友循环导致该账号剩余好友全部不发）
+                logger.warning(
+                    f"账号 {username} 跳过好友 {targetName}：聊天输入框未就绪（{str(e)[:120]}）"
+                )
+                record_send(targetName, targetName, success=False,
+                            duration=round(time.time() - t_friend_start, 2))
+                rate_limit_sleep()
+                continue
+            chat_input = page.locator(chat_input_selector).first
 
             # 在 chat-input 中输入内容
             # 反查当前好友的抖音号（用于消息变量替换）
@@ -886,20 +960,33 @@ def resolve_nickname_only():
                 url="https://creator.douyin.com/creator-micro/data/following/chat",
             )
 
-            # 滚动好友列表，直到找到目标抖音号或到底
-            friends_tab_selector = 'xpath=//*[@id="sub-app"]/div/div/div[1]/div[2]'
-            target_selector = 'xpath=//*[@id="sub-app"]/div/div[1]/div[2]/div[2]//div[contains(@class, "semi-list-item-body semi-list-item-body-flex-start")]'
-            scrollable_friends_selector = 'xpath=//*[@id="sub-app"]/div/div[1]/div[2]/div[2]/div/div/div[3]/div/div/div/ul/div'
+            # 滚动好友列表，直到找到目标抖音号或到底（新版 im-saas-* 优先，旧版 semi-* 兜底）
+            friends_tab_selector = _pick(page, [
+                '#sub-app [class*=conversationFilterTagBartagItem]',
+                'xpath=//*[@id="sub-app"]/div/div/div[1]/div[2]',
+            ])
+            target_selector = _pick(page, [
+                '#sub-app [data-e2e="conversation-item"]',
+                'xpath=//div[contains(@class, "semi-list-item-body semi-list-item-body-flex-start")]',
+            ])
+            scrollable_friends_selector = _pick(page, [
+                '#sub-app .conversationConversationListwrapper',
+                'xpath=//*[@id="sub-app"]/div/div[1]/div[2]/div[2]/div/div/div[3]/div/div/div/ul/div',
+            ])
             no_more_selector = 'xpath=//div[contains(@class, "no-more-tip-")]'
             loading_selector = 'xpath=//div[contains(@class, "semi-spin")]'
+            nickname_selector = '.conversationConversationItemtitle, span[class*=item-header-name-]'
 
             logger.debug(f"点击进入好友标签页")
             page.wait_for_selector(friends_tab_selector)
-            page.locator(friends_tab_selector).click()
+            page.locator(friends_tab_selector).first.click()
 
-            first_friend_selector = 'xpath=//*[@id="sub-app"]/div/div/div[2]/div[2]/div/div/div[1]/div/div/div/ul/div/div/div[1]/li/div'
+            first_friend_selector = _pick(page, [
+                '#sub-app [data-e2e="conversation-item"]',
+                'xpath=//*[@id="sub-app"]/div/div/div[2]/div[2]/div/div/div[1]/div/div/div/ul/div/div/div[1]/li/div',
+            ])
             page.wait_for_selector(first_friend_selector)
-            page.locator(first_friend_selector).click()
+            page.locator(first_friend_selector).first.click()
 
             time.sleep(config["friendListTimeout"] / 1000)
 
@@ -922,10 +1009,11 @@ def resolve_nickname_only():
                 new_found = False
                 for element in target_elements:
                     try:
-                        span = element.locator(
-                            """xpath=.//span[contains(@class, "item-header-name-")]"""
-                        )
-                        targetName = span.inner_text()
+                        # 新版昵称是 div.conversationConversationItemtitle，旧版是 span.item-header-name-*
+                        span = element.locator(nickname_selector).first
+                        targetName = span.inner_text(timeout=3000) if span.count() > 0 else ""
+                        if not targetName:
+                            continue
                         # 通过昵称反查抖音号
                         for uid, info in userIDDict.items():
                             if info.get("nickname") == targetName and uid == target:
@@ -954,7 +1042,7 @@ def resolve_nickname_only():
 
                 # 滚动
                 try:
-                    scrollable_element = page.locator(scrollable_friends_selector).element_handle()
+                    scrollable_element = page.locator(scrollable_friends_selector).first.element_handle()
                     if scrollable_element:
                         scroll_top_before = page.evaluate("(element) => element.scrollTop", scrollable_element)
                         page.evaluate("(element) => element.scrollTop += 800", scrollable_element)

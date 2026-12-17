@@ -16,6 +16,7 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from core.browser import get_browser
+from core.tasks import retry_operation
 from utils.config import get_environment, Environment
 from utils.logger import setup_logger
 
@@ -35,8 +36,9 @@ SPARK_DAY_SELECTORS = [
     "xpath=//div[contains(@class, 'conversation-header')]//span[contains(text(), '天')]",
 ]
 
-# 好友列表项选择器
+# 好友列表项选择器（新版 im-saas 2026-12 优先）
 FRIEND_ITEM_SELECTORS = [
+    '#sub-app [data-e2e="conversation-item"]',
     "xpath=//div[contains(@class, 'conversation-item')]",
     "xpath=//div[contains(@class, 'chat-item')]",
     "xpath=//div[contains(@class, 'friend-item')]",
@@ -157,10 +159,31 @@ def scroll_and_get_friends(page, max_friends=50):
             for i in range(count):
                 try:
                     elem = elements.nth(i)
-                    text = elem.inner_text(timeout=1000)
-                    if text and text not in seen_names:
-                        seen_names.add(text)
-                        friends.append({"name": text, "element": elem})
+                    # 新版(2026-12)昵称在 .conversationConversationItemtitle，旧版是整项文本
+                    name = ""
+                    try:
+                        title_el = elem.locator('.conversationConversationItemtitle').first
+                        if title_el.count() > 0:
+                            name = title_el.inner_text(timeout=1000).strip()
+                    except Exception:
+                        pass
+                    if not name:
+                        name = elem.inner_text(timeout=1000).strip()
+                    if not name or name in seen_names:
+                        continue
+                    seen_names.add(name)
+                    friend = {"name": name, "element": elem, "spark_days": None}
+                    # 新版火花天数在列表项内 commonStreaknormalText，纯数字（无“天”字）；
+                    # “X 天后消失”是倒计时（labelText），不是天数，故只认纯数字
+                    try:
+                        st = elem.locator('[class*="commonStreaknormalText"]').first
+                        if st.count() > 0:
+                            raw = st.inner_text(timeout=1000).strip()
+                            if re.fullmatch(r'\d+', raw):
+                                friend["spark_days"] = int(raw)
+                    except Exception:
+                        pass
+                    friends.append(friend)
                 except Exception:
                     continue
 
@@ -169,10 +192,21 @@ def scroll_and_get_friends(page, max_friends=50):
 
             # [修复] 抖音好友列表是内部可滚动容器，window.scrollTo 对 body 无效，
             # 必须定位滚动容器并修改其 scrollTop（参照 tasks.py scroll_and_select_user 的实现）
+            # [适配] 新版滚动容器优先（.conversationConversationListwrapper），
+            # 旧版 xpath 兜底；都找不到才回退 window.scrollTo
             try:
-                scrollable = page.locator(
-                    'xpath=//*[@id="sub-app"]/div/div[1]/div[2]/div[2]/div/div/div[3]/div/div/div/ul/div'
-                ).element_handle()
+                scrollable = None
+                for csel in (
+                    '#sub-app .conversationConversationListwrapper',
+                    'xpath=//*[@id="sub-app"]/div/div[1]/div[2]/div[2]/div/div/div[3]/div/div/div/ul/div',
+                ):
+                    try:
+                        h = page.locator(csel).first.element_handle(timeout=2000)
+                        if h:
+                            scrollable = h
+                            break
+                    except Exception:
+                        continue
                 if scrollable:
                     scroll_top_before = page.evaluate("(el) => el.scrollTop", scrollable)
                     page.evaluate("(el) => el.scrollTop += 800", scrollable)
@@ -236,7 +270,11 @@ def monitor_spark_status(cookies, username, targets=None, progress_callback=None
         if progress_callback:
             progress_callback(0, 0, "正在打开抖音创作者中心...")
 
-        page.goto("https://creator.douyin.com/", wait_until="domcontentloaded")
+        # goto 加重试：网络抖动会直接导致整次检查失败
+        retry_operation(
+            "打开抖音创作者中心", page.goto, retries=3, delay=5,
+            url="https://creator.douyin.com/", wait_until="domcontentloaded"
+        )
         time.sleep(3)
 
         # 导航到消息页面
@@ -244,7 +282,11 @@ def monitor_spark_status(cookies, username, targets=None, progress_callback=None
         if progress_callback:
             progress_callback(0, 0, "正在导航到消息页面...")
 
-        page.goto("https://creator.douyin.com/creator-micro/data/following/chat", wait_until="domcontentloaded")
+        retry_operation(
+            "导航到消息页面", page.goto, retries=3, delay=5,
+            url="https://creator.douyin.com/creator-micro/data/following/chat",
+            wait_until="domcontentloaded"
+        )
         time.sleep(3)
 
         # 获取好友列表
@@ -270,12 +312,13 @@ def monitor_spark_status(cookies, username, targets=None, progress_callback=None
                 progress_callback(idx + 1, len(friends), f"正在检查好友: {friend_name}")
 
             try:
-                # 点击好友进入聊天界面
-                friend["element"].click()
-                time.sleep(2)
-
-                # 获取火花天数
-                spark_days = get_spark_days_from_page(page)
+                # [适配] 新版天数在会话列表项里已直接读到，无需点击进聊天；
+                # 读不到（旧版/无火花）才点击进聊天用旧选择器兜底
+                spark_days = friend.get("spark_days")
+                if spark_days is None:
+                    friend["element"].click()
+                    time.sleep(2)
+                    spark_days = get_spark_days_from_page(page)
 
                 if spark_days is not None:
                     result["friends"][friend_name] = {
