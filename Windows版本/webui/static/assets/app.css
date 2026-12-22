@@ -544,7 +544,7 @@ input, select, textarea { font: inherit; color: var(--text); }
 .sidebar .help-btn { margin-top: var(--s3); }
 
 /* ============ 布局 ============ */
-.wrap { flex: 1; max-width: 860px; margin: 0 auto; padding: var(--s6) var(--s5) 0; }
+.wrap { flex: 1; max-width: 860px; margin: 0 auto; padding: 12px var(--s5) 0; }
 /* ============ 侧边栏（玻璃质感升级） ============ */
 .sidebar {
   position: fixed; top: 0; left: 0; bottom: 0;
@@ -848,8 +848,8 @@ body { padding-left: 228px; }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: var(--s4) var(--s5);
-  margin-bottom: var(--s4);
+  padding: 12px 16px;
+  margin-bottom: 10px;
   background: linear-gradient(135deg, var(--brand-soft) 0%, transparent 100%);
   border-radius: var(--r-xl);
   border: 1px solid var(--brand-soft-2, var(--line));
@@ -915,14 +915,14 @@ body { padding-left: 228px; }
 .kpi-grid-v2 {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: var(--s3);
-  margin-bottom: var(--s4);
+  gap: 10px;
+  margin-bottom: 10px;
 }
 .kpi-v2 {
   display: flex;
   align-items: center;
   gap: var(--s2);
-  padding: var(--s3) var(--s4);
+  padding: 8px 12px;
   border-radius: var(--r-xl);
   background: var(--card);
   border: 1px solid var(--line);
@@ -952,12 +952,12 @@ body { padding-left: 228px; }
 }
 .kpi-v2:hover::before { opacity: 1; }
 .kpi-v2 .kpi-icon {
-  width: 38px;
-  height: 38px;
+  width: 30px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 16px;
   border-radius: var(--r-m);
   background: var(--brand-soft);
   flex-shrink: 0;
@@ -1032,8 +1032,8 @@ body { padding-left: 228px; }
 
 /* 运行控制卡片 v2（紧凑版 - 统一色调） */
 .run-card-v2 {
-  padding: var(--s4) var(--s5);
-  margin-bottom: var(--s4);
+  padding: 12px 16px;
+  margin-bottom: 10px;
   border-radius: var(--r-xl);
   background: var(--card-elevated);
   border: 1px solid var(--line);
@@ -1055,7 +1055,7 @@ body { padding-left: 228px; }
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: var(--s3);
+  margin-bottom: 8px;
 }
 .run-card-title {
   display: flex;
@@ -1092,13 +1092,13 @@ body { padding-left: 228px; }
 .run-meta-v2 {
   font-size: var(--text-xs);
   color: var(--text-3);
-  margin-bottom: var(--s4);
+  margin-bottom: 8px;
   font-variant-numeric: tabular-nums;
 }
 .run-btns-v2 {
   display: flex;
-  gap: var(--s3);
-  margin-bottom: var(--s3);
+  gap: 10px;
+  margin-bottom: 8px;
 }
 .btn-v2 {
   display: flex;
@@ -1116,8 +1116,8 @@ body { padding-left: 228px; }
 .run-progress-v2 {
   display: flex;
   align-items: center;
-  gap: var(--s3);
-  margin-bottom: var(--s4);
+  gap: 10px;
+  margin-bottom: 10px;
 }
 .run-progress-bar-v2 {
   flex: 1;
@@ -1183,18 +1183,18 @@ body { padding-left: 228px; }
 .dashboard-grid-v2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--s3);
-  margin-bottom: var(--s4);
+  gap: 10px;
+  margin-bottom: 10px;
 }
 /* 仪表盘内所有卡片紧凑化 */
 #tab-dashboard .card {
-  padding: var(--s4) var(--s5);
+  padding: 12px 16px;
   margin-bottom: 0;
   border-radius: var(--r-xl);
 }
 #tab-dashboard .card h3 {
   font-size: 14px;
-  margin-bottom: var(--s3);
+  margin-bottom: 8px;
 }
 .card-title-v2 {
   display: flex;
@@ -1239,7 +1239,7 @@ body { padding-left: 228px; }
 .quick-action-btn:hover .qa-label { color: var(--brand); }
 
 /* 火花预警 v2 */
-.spark-warn-list-v2 { min-height: 120px; }
+.spark-warn-list-v2 { min-height: 96px; }
 .spark-empty-v2 {
   display: flex;
   flex-direction: column;
@@ -1261,7 +1261,7 @@ body { padding-left: 228px; }
 }
 
 /* 最近活动 v2 */
-.recent-activity-v2 { min-height: 160px; }
+.recent-activity-v2 { min-height: 120px; }
 .activity-empty-v2 {
   display: flex;
   flex-direction: column;
