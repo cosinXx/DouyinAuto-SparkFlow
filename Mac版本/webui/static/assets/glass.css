@@ -1,0 +1,388 @@
+/* ============================================================
+   DouYinSparkFlow · 液态玻璃皮肤层（Liquid Glass Skin）
+   视觉规范来源：shenduzhiyou.com（LiquidGlass-Vue 真折射玻璃）
+   ------------------------------------------------------------
+   应用范围（收敛）：只给「运行控制栏」和「操作小按钮」上液态玻璃，
+   全局背景保持干净——不铺彩色光斑，保证文字清晰可读。
+   · 真实 backdrop blur + saturate：玻璃透出背后内容
+   · 高光边 + 轻色散：上亮下暗不对称描边 + 边缘虹彩微光
+   · 斜向镜面反光 + 玻璃厚度内光
+   核心纪律：文字永不清糊——模糊只作用于背景层；
+   动画只用 transform/opacity。
+   ============================================================ */
+
+/* ---------- 玻璃配方变量（值随 7 套主题变量自动适配） ---------- */
+.glass-skin {
+  /* 斜向镜面反光（LiquidGlass.kt sheen：specular 0.18 → 透明，右下方向） */
+  --glass-sheen: linear-gradient(105deg,
+    color-mix(in srgb, var(--specular) 34%, transparent) 0%,
+    color-mix(in srgb, var(--specular) 10%, transparent) 24%,
+    transparent 48%);
+  /* 磨砂霜底：上亮下透（frost：glassTint → glassTint × 0.4） */
+  --glass-frost: linear-gradient(180deg,
+    var(--glass-tint) 0%,
+    color-mix(in srgb, var(--glass-tint) 40%, transparent) 100%);
+  /* 高亮霜底（highlighted：cardHover → glassTint × 0.7） */
+  --glass-frost-hi: linear-gradient(180deg,
+    var(--card-hover) 0%,
+    color-mix(in srgb, var(--glass-tint) 70%, transparent) 100%);
+  /* 凸透镜光斑（highlighted：上部聚光，specular 0.6 → 0.15 → 0） */
+  --glass-spot: radial-gradient(85% 75% at 50% 16%,
+    color-mix(in srgb, var(--specular) 55%, transparent) 0%,
+    color-mix(in srgb, var(--specular) 16%, transparent) 46%,
+    transparent 72%);
+  /* 边缘色散发丝线：品牌青混入发丝线（dispersion 0.12） */
+  --glass-hairline: color-mix(in srgb, var(--brand-cyan) 26%, var(--hairline));
+  /* 亮环描边（rim：上 specular 0.85 / 下 glassEdgeBottom 0.35） */
+  --glass-rim-top: inset 0 1px 0 var(--glass-edge);
+  --glass-rim-bot: inset 0 -1px 0 var(--glass-edge-bottom);
+  /* 色散虹边（仅高亮玻璃使用） */
+  --glass-rim-iris: inset 0 0 0 1px color-mix(in srgb, var(--brand-cyan) 30%, transparent),
+    inset 0 0 14px color-mix(in srgb, var(--specular) 22%, transparent);
+  /* 玻璃厚度内光：顶部内高光 + 极轻品牌青边缘（液态玻璃的"体感"） */
+  --glass-depth: inset 0 1px 1px color-mix(in srgb, var(--specular) 40%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--brand-cyan) 12%, transparent),
+    inset 0 -10px 18px color-mix(in srgb, var(--brand-cyan) 5%, transparent);
+}
+
+/* ============================================================
+   一、通用卡片面（干净可读：渐变霜感，不挂模糊）
+   ============================================================ */
+.glass-skin .card,
+.glass-skin .kpi,
+.glass-skin .kpi-v2,
+.glass-skin .activity-strip,
+.glass-skin .activity-history,
+.glass-skin .stats-bar,
+.glass-skin .trend-box,
+.glass-skin .top-box,
+.glass-skin .stat-card,
+.glass-skin .preset-item,
+.glass-skin .spark-warn-item,
+.glass-skin .send-record-item,
+.glass-skin .ui-choice-item,
+.glass-skin .ui-modal,
+.glass-skin .modal {
+  background-color: transparent;
+  background-image: var(--glass-sheen), var(--glass-frost);
+  border: 1px solid var(--glass-hairline);
+  box-shadow:
+    var(--shadow-sm),
+    var(--glass-rim-top),
+    var(--glass-rim-bot);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ============================================================
+   二、液态玻璃：操作小按钮（真模糊 + 亮环 + 厚度内光）
+   ============================================================ */
+.glass-skin .btn,
+.glass-skin .btn-v2,
+.glass-skin .btn-refresh-v2,
+.glass-skin .quick-action-btn,
+.glass-skin .chip,
+.glass-skin .help-btn,
+.glass-skin .acct-chip,
+.glass-skin .modal-close,
+.glass-skin .activity-toggle,
+.glass-skin .log-subtab,
+.glass-skin .trend-period-btn,
+.glass-skin .seg button,
+.glass-skin .sched-time,
+.glass-skin .tab-btn,
+.glass-skin .theme-picker,
+.glass-skin .run-panel,
+.glass-skin .preset-pill,
+.glass-skin .batch-bar {
+  background-color: color-mix(in srgb, var(--card) 52%, transparent);
+  background-image: var(--glass-sheen);
+  border: 1px solid var(--glass-hairline);
+  box-shadow:
+    var(--shadow-xs),
+    var(--glass-rim-top),
+    var(--glass-rim-bot),
+    var(--glass-depth);
+  backdrop-filter: blur(10px) saturate(var(--glass-saturate, 1.6));
+  -webkit-backdrop-filter: blur(10px) saturate(var(--glass-saturate, 1.6));
+}
+
+/* ============================================================
+   二之二、液态玻璃：运行控制栏（控制台卡片）
+   ============================================================ */
+.glass-skin .run-card-v2 {
+  background-color: color-mix(in srgb, var(--card-elevated) 58%, transparent);
+  background-image: var(--glass-spot), var(--glass-sheen);
+  border: 1px solid var(--glass-hairline);
+  box-shadow:
+    var(--shadow-md),
+    var(--glass-rim-top),
+    var(--glass-rim-bot),
+    var(--glass-rim-iris),
+    var(--glass-depth);
+  backdrop-filter: blur(18px) saturate(var(--glass-saturate, 1.7));
+  -webkit-backdrop-filter: blur(18px) saturate(var(--glass-saturate, 1.7));
+}
+
+/* 表单控件：内嵌玻璃（霜感更薄，避免输入干扰） */
+.glass-skin .field input,
+.glass-skin .field select,
+.glass-skin .field textarea,
+.glass-skin textarea.tpl,
+.glass-skin .toolbar input,
+.glass-skin .ui-modal-input {
+  background-color: transparent;
+  background-image: var(--glass-frost);
+  border: 1px solid var(--glass-hairline);
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+/* ============================================================
+   二、大面积高亮玻璃（保留真实模糊：sidebar / hero / 胶囊）
+   ============================================================ */
+.glass-skin .sidebar {
+  background-color: color-mix(in srgb, var(--card) 30%, transparent);
+  background-image: var(--glass-sheen), var(--glass-frost-hi);
+  border-right: 1px solid var(--glass-hairline);
+  box-shadow:
+    var(--shadow-glass),
+    var(--glass-rim-top),
+    var(--glass-rim-bot),
+    var(--glass-depth);
+  backdrop-filter: saturate(1.8) blur(26px) brightness(1.03);
+  -webkit-backdrop-filter: saturate(1.8) blur(26px) brightness(1.03);
+}
+
+.glass-skin .dashboard-hero {
+  background-color: color-mix(in srgb, var(--card) 36%, transparent);
+  background-image: var(--glass-spot), var(--glass-sheen), var(--glass-frost-hi);
+  border: 1px solid var(--glass-hairline);
+  box-shadow:
+    var(--shadow),
+    var(--glass-rim-top),
+    var(--glass-rim-bot),
+    var(--glass-rim-iris);
+  backdrop-filter: saturate(1.8) blur(18px);
+  -webkit-backdrop-filter: saturate(1.8) blur(18px);
+}
+
+/* ============================================================
+   三、滑行玻璃胶囊（LiquidGlassNavBar 签名交互）
+   ============================================================ */
+.glass-skin .sidebar .tabs {
+  position: relative;
+  border: none; background: none; box-shadow: none; padding: 0;
+}
+.glass-skin .glass-pill {
+  position: absolute;
+  left: 0; top: 0;
+  z-index: 0;
+  width: 0; height: 0;
+  border-radius: var(--r-m);
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--glass-tint) 85%, transparent);
+  background-image: var(--glass-spot), var(--glass-sheen);
+  border: 1px solid color-mix(in srgb, var(--brand-cyan) 42%, var(--glass-edge));
+  box-shadow:
+    0 8px 22px color-mix(in srgb, var(--brand) 16%, rgba(26, 33, 46, 0.10)),
+    inset 0 1px 0 var(--specular),
+    var(--glass-rim-bot);
+  backdrop-filter: saturate(1.7) blur(12px);
+  -webkit-backdrop-filter: saturate(1.7) blur(12px);
+  transform: translate(var(--gx, 0), var(--gy, 0)) scale(var(--gsx, 1), var(--gsy, 1));
+  transition:
+    transform 420ms cubic-bezier(0.34, 1.45, 0.45, 1),
+    width 320ms var(--ease),
+    height 320ms var(--ease);
+}
+/* 受压亮光（press：radialGradient specular 0.55） */
+.glass-skin .glass-pill::after {
+  content: "";
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(70% 90% at 50% 30%,
+    color-mix(in srgb, var(--specular) 55%, transparent),
+    transparent 70%);
+  opacity: 0;
+  transition: opacity 180ms var(--ease);
+}
+/* 按压拟态：横向铺开 + 纵向压扁（scaleX +0.10 / scaleY -0.13），松手果冻回弹 */
+.glass-skin .glass-pill.pressing {
+  --gsx: 1.1;
+  --gsy: 0.87;
+  transition-duration: 130ms, 130ms, 130ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.glass-skin .glass-pill.pressing::after { opacity: 1; }
+.glass-skin .glass-pill.no-anim {
+  transition: none;
+}
+
+/* 胶囊层位于按钮之下；按钮内容永远锐利（文字不清糊纪律） */
+.glass-skin .sidebar .tabs button {
+  position: relative;
+  z-index: 1;
+}
+.glass-skin .sidebar .tabs button.active {
+  background: color-mix(in srgb, var(--brand-soft) 55%, transparent);
+  color: var(--brand);
+  font-weight: 600;
+  box-shadow: none;
+  animation: none;
+}
+/* 胶囊已承担指示职责：去掉旧的左侧指示条与脉动 */
+.glass-skin .sidebar .tabs button.active::before {
+  content: none;
+}
+/* 激活微缩放（LiquidGlassNavBar：tab 内容 0.94 → 1.06） */
+.glass-skin .sidebar .tabs button .tab-ico,
+.glass-skin .sidebar .tabs button .tab-txt {
+  display: inline-block;
+  transition: transform 320ms cubic-bezier(0.34, 1.45, 0.45, 1);
+}
+.glass-skin .sidebar .tabs button.active .tab-ico {
+  transform: scale(1.06);
+}
+
+/* ============================================================
+   四、hover / active / focus 状态（皮肤层重写过属性的必须重申）
+   ============================================================ */
+.glass-skin .card:hover {
+  box-shadow:
+    var(--shadow-md),
+    var(--glass-rim-top),
+    var(--glass-rim-bot);
+}
+.glass-skin .kpi-v2:hover {
+  border-color: color-mix(in srgb, var(--brand-cyan) 40%, var(--glass-hairline));
+  box-shadow:
+    var(--shadow-lg),
+    inset 0 1px 0 var(--specular),
+    var(--glass-rim-bot);
+}
+.glass-skin .btn:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--brand-cyan) 45%, var(--glass-edge));
+  box-shadow:
+    var(--shadow-md),
+    inset 0 1px 0 var(--specular),
+    var(--glass-rim-bot);
+}
+.glass-skin .btn:active {
+  box-shadow: var(--shadow-xs), var(--glass-rim-top), var(--glass-rim-bot);
+}
+.glass-skin .chip:hover {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.glass-skin .chip.on {
+  background-color: transparent;
+  background-image: var(--glass-sheen),
+    linear-gradient(180deg, var(--brand-soft-2), var(--brand-soft));
+  border-color: var(--brand);
+}
+.glass-skin .field input:focus,
+.glass-skin .field select:focus,
+.glass-skin .field textarea:focus,
+.glass-skin textarea.tpl:focus,
+.glass-skin .toolbar input:focus {
+  border-color: color-mix(in srgb, var(--brand-cyan) 55%, var(--brand));
+  box-shadow: 0 0 0 3px var(--brand-glow);
+}
+.glass-skin .quick-action-btn:hover,
+.glass-skin .friend-item:hover,
+.glass-skin .preset-item:hover {
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 1px 0 var(--specular),
+    var(--glass-rim-bot);
+}
+.glass-skin .help-btn:hover,
+.glass-skin .modal-close:hover,
+.glass-skin .activity-toggle:hover {
+  border-color: color-mix(in srgb, var(--brand-cyan) 45%, var(--glass-edge));
+}
+.glass-skin .ui-choice-item:hover {
+  border-color: color-mix(in srgb, var(--brand-cyan) 50%, var(--brand-light));
+}
+.glass-skin .theme-picker .theme-dot {
+  border-color: var(--glass-hairline);
+  box-shadow: var(--shadow-xs), inset 0 1px 0 var(--glass-edge);
+}
+.glass-skin .theme-picker .theme-dot:hover {
+  box-shadow: var(--shadow-sm), inset 0 1px 0 var(--specular);
+}
+.glass-skin .theme-picker .theme-dot.active {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brand-glow), inset 0 1px 0 var(--specular);
+}
+
+/* 语义按钮（primary 保留品牌渐变底，只加亮环） */
+.glass-skin .btn.primary {
+  background-color: transparent;
+  background-image: var(--glass-sheen),
+    var(--brand-gradient);
+  border: 1px solid color-mix(in srgb, var(--brand-cyan) 40%, transparent);
+  box-shadow: var(--shadow-brand), inset 0 1px 0 color-mix(in srgb, var(--specular) 70%, transparent);
+}
+.glass-skin .btn.primary:hover {
+  box-shadow: var(--shadow-brand-lg), inset 0 1px 0 var(--specular);
+}
+/* danger 用错误色渐变底 */
+.glass-skin .btn.danger {
+  background-color: transparent;
+  background-image: var(--glass-sheen),
+    linear-gradient(135deg, var(--err) 0%, var(--err-deep) 100%);
+  border: 1px solid color-mix(in srgb, var(--err-light) 45%, transparent);
+  box-shadow: 0 4px 14px var(--err-glow), inset 0 1px 0 color-mix(in srgb, var(--specular) 70%, transparent);
+}
+.glass-skin .btn.danger:hover {
+  box-shadow: 0 8px 22px var(--err-glow), inset 0 1px 0 var(--specular);
+}
+.glass-skin .ui-modal.danger .ui-modal-ok {
+  background-image: var(--glass-sheen),
+    linear-gradient(135deg, var(--err) 0%, var(--err-deep) 100%);
+  border-color: color-mix(in srgb, var(--err-light) 45%, transparent);
+}
+
+/* 运行控制台：暗色终端底保留，外框换玻璃亮环 */
+.glass-skin .console-v2 {
+  background-image: none;
+  border-color: var(--glass-hairline);
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.3),
+    var(--shadow-sm),
+    inset 0 1px 0 color-mix(in srgb, var(--specular) 35%, transparent);
+}
+
+/* KPI 图标芯片：玻璃小方块 */
+.glass-skin .kpi-v2 .kpi-icon {
+  background-color: transparent;
+  background-image: var(--glass-sheen), var(--glass-frost);
+  border: 1px solid var(--glass-hairline);
+  box-shadow: var(--glass-rim-top), var(--glass-rim-bot);
+}
+
+/* 成就徽章 / 好友徽章：玻璃珠 */
+.glass-skin .fid-badge {
+  border: 1px solid var(--glass-hairline);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+}
+
+/* 活动状态条脉冲点保留语义色，光晕用玻璃描边加强 */
+.glass-skin .activity-now {
+  background-image: none;
+}
+
+/* ============================================================
+   五、性能纪律
+   ============================================================ */
+/* 静态渐变不加漂浮动画：关闭 active 脉动（胶囊已取代该指示） */
+@media (prefers-reduced-motion: reduce) {
+  .glass-skin .glass-pill,
+  .glass-skin .glass-pill::after,
+  .glass-skin .sidebar .tabs button .tab-ico,
+  .glass-skin .sidebar .tabs button .tab-txt {
+    transition: none !important;
+  }
+}
